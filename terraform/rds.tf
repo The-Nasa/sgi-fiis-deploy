@@ -63,6 +63,14 @@ module "rds" {
     "postgresql",
     "upgrade"
   ]
+
+  parameters = [
+    {
+      name         = "rds.force_ssl"
+      value        = "1"
+      apply_method = "pending-reboot"
+    }
+  ]
 }
 
 # Réplica de lectura opcional en AZ2 (como en el diagrama para cargas de lectura / reportes)

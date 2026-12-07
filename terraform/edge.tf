@@ -6,7 +6,7 @@
 
 locals {
   enable_custom_domain = var.domain_name != "" && var.route53_zone_id != ""
-  enable_cloudfront    = local.enable_custom_domain && var.alb_dns_name != ""
+  enable_cloudfront    = var.alb_dns_name != ""
 }
 
 data "aws_cloudfront_cache_policy" "caching_optimized" {
@@ -62,7 +62,7 @@ resource "aws_cloudfront_distribution" "app" {
   enabled         = true
   is_ipv6_enabled = true
   comment         = "CDN CloudFront para ${local.name_prefix}"
-  aliases         = [var.domain_name]
+  aliases         = local.enable_custom_domain ? [var.domain_name] : []
   price_class     = "PriceClass_100"
 
   origin {
@@ -109,14 +109,15 @@ resource "aws_cloudfront_distribution" "app" {
   }
 
   viewer_certificate {
-    acm_certificate_arn      = aws_acm_certificate_validation.app[0].certificate_arn
-    ssl_support_method       = "sni-only"
-    minimum_protocol_version = "TLSv1.2_2021"
+    cloudfront_default_certificate = local.enable_custom_domain ? null : true
+    acm_certificate_arn            = local.enable_custom_domain ? aws_acm_certificate_validation.app[0].certificate_arn : null
+    ssl_support_method             = local.enable_custom_domain ? "sni-only" : null
+    minimum_protocol_version       = local.enable_custom_domain ? "TLSv1.2_2021" : "TLSv1"
   }
 }
 
 resource "aws_route53_record" "app_alias" {
-  count = local.enable_cloudfront ? 1 : 0
+  count = local.enable_custom_domain && local.enable_cloudfront ? 1 : 0
 
   zone_id = var.route53_zone_id
   name    = var.domain_name

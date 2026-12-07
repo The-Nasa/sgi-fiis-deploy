@@ -16,6 +16,15 @@ resource "aws_kms_alias" "main" {
   target_key_id = aws_kms_key.main.key_id
 }
 
+# --- Cifrado por defecto de volúmenes EBS en la región (Control R2) ---
+resource "aws_ebs_encryption_by_default" "main" {
+  enabled = true
+}
+
+resource "aws_ebs_default_kms_key" "main" {
+  key_arn = aws_kms_key.main.arn
+}
+
 # --- Generación segura de secretos iniciales ---
 resource "random_password" "db_password" {
   length           = 24
@@ -39,7 +48,7 @@ resource "aws_secretsmanager_secret" "app_secrets" {
 resource "aws_secretsmanager_secret_version" "app_secrets" {
   secret_id = aws_secretsmanager_secret.app_secrets.id
   secret_string = jsonencode({
-    SPRING_DATASOURCE_URL      = "jdbc:postgresql://${module.rds.db_instance_endpoint}/${var.db_name}"
+    SPRING_DATASOURCE_URL      = "jdbc:postgresql://${module.rds.db_instance_endpoint}/${var.db_name}?sslmode=require"
     SPRING_DATASOURCE_USERNAME = var.db_username
     SPRING_DATASOURCE_PASSWORD = random_password.db_password.result
     JWT_SECRET                 = random_password.jwt_secret.result

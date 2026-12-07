@@ -28,7 +28,53 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "uploads" {
       kms_master_key_id = aws_kms_key.main.arn
       sse_algorithm     = "aws:kms"
     }
+    bucket_key_enabled = true
   }
+}
+
+# Política del bucket S3: exige transporte HTTPS (T5/PC-05) y cifrado SSE-KMS en subidas (R3/PC-06)
+data "aws_iam_policy_document" "uploads_policy" {
+  statement {
+    sid     = "DenyInsecureTransport"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      aws_s3_bucket.uploads.arn,
+      "${aws_s3_bucket.uploads.arn}/*"
+    ]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    sid       = "DenyUnencryptedOrNonKmsUploads"
+    effect    = "Deny"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.uploads.arn}/*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "StringNotEquals"
+      variable = "s3:x-amz-server-side-encryption"
+      values   = ["aws:kms"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+  policy = data.aws_iam_policy_document.uploads_policy.json
+
+  depends_on = [aws_s3_bucket_public_access_block.uploads]
 }
 
 # --- Amazon DynamoDB (Opcional, según diagrama para datos NoSQL / auditoría) ---

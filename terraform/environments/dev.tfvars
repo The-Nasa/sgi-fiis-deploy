@@ -25,7 +25,7 @@ enable_aws_backup = true
 # Opcional: completa solo si tienes dominio en Route 53
 domain_name     = ""
 route53_zone_id = ""
-alb_dns_name    = ""
+alb_dns_name    = "k8s-sgifiis-sgifiisi-78d5a5e9c4-2013837172.us-east-1.elb.amazonaws.com"
 
 github_repo                 = "The-Nasa/sgi-fiis-deploy"
 create_github_oidc_provider = false
