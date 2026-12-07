@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: sgi-fiis
+  labels:
+    app: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      serviceAccountName: sgi-fiis-backend
+      # Distribuye los pods entre AZ1 y AZ2 para Alta Disponibilidad Multi-AZ
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend
+      containers:
+        - name: backend
+          # La imagen real de ECR se inyecta mediante Kustomize / CI-CD
+          image: sgi-fiis-backend:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: sgi-fiis-config
+            - secretRef:
+                name: sgi-fiis-backend-secrets
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          # Nota: pom.xml aún no incluye spring-boot-starter-actuator, por eso usamos tcpSocket.
+          # Al agregar Actuator, cambia estas sondas a httpGet en /actuator/health/readiness y /liveness.
+          startupProbe:
+            tcpSocket:
+              port: 8080
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          volumeMounts:
+            - name: uploads-tmp
+              mountPath: /app/uploads-fiis
+      volumes:
+        # Almacenamiento efímero temporal para arrancar sin bloqueos.
+        # Para producción con múltiples réplicas, persiste archivos en el bucket S3 creado por Terraform
+        # (o monta un PersistentVolumeClaim respaldado por Amazon EFS).
+        - name: uploads-tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: sgi-fiis
+  labels:
+    app: backend
+  annotations:
+    # Permite que el ALB considere sano el backend aunque Spring Security responda 401/403 sin token.
+    # Cambiar a /actuator/health + success-codes "200" al agregar Spring Boot Actuator.
+    alb.ingress.kubernetes.io/healthcheck-path: /api
+    alb.ingress.kubernetes.io/success-codes: "200,401,403,404"
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

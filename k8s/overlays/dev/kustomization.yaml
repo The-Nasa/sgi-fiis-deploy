@@ -1,0 +1,58 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+# El pipeline CI/CD actualiza newName y newTag automáticamente con tu URL de ECR y el SHA del commit.
+# Para despliegues manuales, reemplaza <ACCOUNT_ID> y <TAG>.
+images:
+  - name: sgi-fiis-backend
+    newName: <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/sgi-fiis-dev-backend
+    newTag: latest
+  - name: sgi-fiis-frontend
+    newName: <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/sgi-fiis-dev-frontend
+    newTag: latest
+
+patches:
+  - target:
+      kind: ExternalSecret
+      name: sgi-fiis-backend-secrets
+    patch: |-
+      - op: replace
+        path: /spec/dataFrom/0/extract/key
+        value: sgi-fiis-dev/backend/app-secrets
+  - target:
+      kind: Deployment
+      name: backend
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target:
+      kind: Deployment
+      name: frontend
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: backend-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 3
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: frontend-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 3
